@@ -264,6 +264,31 @@ powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
 Back up the key it creates (`%USERPROFILE%\spendsheet-keys`) together with
 `android\key.properties`. The steps below do the same by hand.
 
+**To upload the bundle to Google Play** without opening Play Console, use
+`scripts/play_upload.mjs` (Node 18 or later, no packages to install):
+
+```powershell
+node scripts\play_upload.mjs --track internal --notes "What changed in this version"
+```
+
+`--track` is `internal` (default), `alpha` (closed test), `beta` (open test)
+or `production`. Raise the number after `+` in the `version` line of
+`pubspec.yaml` before each build: Play refuses a version code it has seen.
+The script needs a Play service account's JSON key at
+`%USERPROFILE%\spendsheet-keys\play-service-account.json`. To make one:
+
+1. In Google Cloud, open the app's project, enable the **Google Play Android
+   Developer API**, then go to **IAM & Admin → Service accounts → Create
+   service account** (no roles needed). Open it, **Keys → Add key → Create
+   new key → JSON**, and save the file under the name above.
+2. In Play Console, **Users and permissions → Invite new users**, enter the
+   service account's email, and on **App permissions** add SpendSheet with
+   **Release apps to testing tracks** (add **Release to production** only if
+   the script should publish to production too).
+
+The key can publish to the Play listing: keep it out of the repository and
+back it up with the release key.
+
 Without a key of your own, the release build is signed with your computer's
 debug key. That is fine for trying the app on your own phone, but do not give
 such a build to other people: the debug key has a well-known password. Before
