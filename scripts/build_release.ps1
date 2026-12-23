@@ -19,6 +19,15 @@ Set-Location $ProjectPath
 function Step($text) { Write-Host ""; Write-Host $text -ForegroundColor Yellow }
 function Fail($text) { Write-Host $text -ForegroundColor Red; exit 1 }
 
+# Runs a program such as keytool or flutter. Many of them write progress to
+# stderr, which Windows PowerShell 5.1 turns into errors that would stop
+# this script. Here only the exit code ($LASTEXITCODE) counts.
+function Invoke-Tool([scriptblock]$Block) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { & $Block } finally { $ErrorActionPreference = $previous }
+}
+
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "SpendSheet - Release build" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
@@ -79,10 +88,12 @@ if (Test-Path $keyProps) {
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $password = -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
 
-    & $keytool -genkeypair -keystore $keystore -alias $alias `
-        -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass $password -keypass $password `
-        -dname "CN=SpendSheet" 2>&1 | Out-Null
+    Invoke-Tool {
+        & $keytool -genkeypair -keystore $keystore -alias $alias `
+            -keyalg RSA -keysize 2048 -validity 10000 `
+            -storepass $password -keypass $password `
+            -dname "CN=SpendSheet" 2>&1 | Out-Null
+    }
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $keystore)) { Fail "keytool could not create the key." }
 
     $storePath = $keystore -replace '\\', '/'
@@ -106,19 +117,19 @@ if (Test-Path $keyProps) {
 # --- Build ------------------------------------------------------------------
 
 Step "Step 1: Getting dependencies"
-& $flutter pub get
+Invoke-Tool { & $flutter pub get }
 if ($LASTEXITCODE -ne 0) { Fail "flutter pub get failed." }
 
 Step "Step 2: Generating code"
-& $flutter pub run build_runner build --delete-conflicting-outputs
+Invoke-Tool { & $flutter pub run build_runner build --delete-conflicting-outputs }
 if ($LASTEXITCODE -ne 0) { Fail "Code generation failed." }
 
 Step "Step 3: Running the tests"
-& $flutter test
+Invoke-Tool { & $flutter test }
 if ($LASTEXITCODE -ne 0) { Fail "Some tests failed. Not building a release." }
 
 Step "Step 4: Building the app bundle"
-& $flutter build appbundle --release
+Invoke-Tool { & $flutter build appbundle --release }
 if ($LASTEXITCODE -ne 0) { Fail "The build failed." }
 
 $aab = Join-Path $ProjectPath "build\app\outputs\bundle\release\app-release.aab"
@@ -127,7 +138,9 @@ if (-not (Test-Path $aab)) { Fail "The build finished but $aab is missing." }
 # --- Report -----------------------------------------------------------------
 
 Step "Upload key fingerprint"
-$list = & $keytool -list -v -keystore $props["storeFile"] -alias $props["keyAlias"] -storepass $props["storePassword"] 2>&1
+$list = Invoke-Tool {
+    & $keytool -list -v -keystore $props["storeFile"] -alias $props["keyAlias"] -storepass $props["storePassword"] 2>&1
+} | ForEach-Object { "$_" }
 $sha1 = ($list | Select-String -Pattern 'SHA1:\s*([0-9A-F:]+)').Matches | Select-Object -First 1
 if ($sha1) { Write-Host "SHA-1: $($sha1.Groups[1].Value)" }
 Write-Host "(Only for builds you install yourself. Copies installed from Google Play" -ForegroundColor Gray
