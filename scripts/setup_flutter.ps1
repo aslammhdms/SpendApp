@@ -30,8 +30,16 @@ if (Test-Path "$FlutterPath\bin\flutter.bat") {
     # Download Flutter
     $zipPath = "$FlutterPath\flutter.zip"
 
-    # Use BITS for faster download with progress
-    Start-BitsTransfer -Source $FlutterUrl -Destination $zipPath -DisplayName "Downloading Flutter SDK"
+    # BITS shows progress, but it only works in an interactive Windows
+    # session. Elsewhere (a scheduled task, a remote session) fall back to
+    # curl, which comes with Windows 10 and later.
+    try {
+        Start-BitsTransfer -Source $FlutterUrl -Destination $zipPath -DisplayName "Downloading Flutter SDK"
+    } catch {
+        Write-Host "BITS is not available here; downloading with curl instead." -ForegroundColor Gray
+        & curl.exe -L --fail --silent --show-error -o $zipPath $FlutterUrl
+        if ($LASTEXITCODE -ne 0) { throw "Downloading Flutter failed." }
+    }
 
     Write-Host ""
     Write-Host "Extracting Flutter SDK..." -ForegroundColor Yellow
