@@ -253,6 +253,17 @@ restricted settings** on the app's App info page.
 flutter build apk --release
 ```
 
+**For Google Play on Windows**, one command does all of this: it creates
+your release key the first time (with a random password it never shows),
+runs the tests and builds the app bundle to upload:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
+```
+
+Back up the key it creates (`%USERPROFILE%\spendsheet-keys`) together with
+`android\key.properties`. The steps below do the same by hand.
+
 Without a key of your own, the release build is signed with your computer's
 debug key. That is fine for trying the app on your own phone, but do not give
 such a build to other people: the debug key has a well-known password. Before
